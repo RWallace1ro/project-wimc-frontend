@@ -122,7 +122,43 @@ async function peekUsage(uid) {
   const count = data.date === today ? (data.count || 0) : 0;
   return { allowed: count < limit, count, limit, tier };
 }
-async function incrementUsage(uid) {
+// Monthly usage, kept on the SAME counter doc as the daily count (so account
+// deletion and the Firestore rules already cover it). Besides the request count
+// it adds up the token counts Anthropic reports for each call (image tokens are
+// included in input_tokens), so real per-user cost can be measured instead of
+// guessed. Last month's totals are carried in `prev` for one rollover.
+function monthlyUsageFields(data, nowMs, usage) {
+  const d = data || {};
+  const month = new Date(nowMs).toISOString().slice(0, 7); // YYYY-MM (UTC)
+  const same = d.month === month;
+  const num = (v) => Math.max(0, Number(v) || 0);
+  const fields = {
+    month,
+    monthCount: (same ? num(d.monthCount) : 0) + 1,
+    monthInputTokens: (same ? num(d.monthInputTokens) : 0) + num(usage && usage.input_tokens),
+    monthOutputTokens: (same ? num(d.monthOutputTokens) : 0) + num(usage && usage.output_tokens),
+  };
+  if (!same && d.month) {
+    fields.prev = {
+      month: d.month,
+      count: num(d.monthCount),
+      inputTokens: num(d.monthInputTokens),
+      outputTokens: num(d.monthOutputTokens),
+    };
+  } else if (d.prev) {
+    fields.prev = d.prev;
+  }
+  return fields;
+}
+// Never let the new bookkeeping break the daily limit: if it throws, the daily
+// count is still saved.
+function safeMonthlyFields(data, nowMs, usage) {
+  try { return monthlyUsageFields(data, nowMs, usage); } catch (e) {
+    console.error("monthly usage bookkeeping failed:", e);
+    return {};
+  }
+}
+async function incrementUsage(uid, usage) {
   const adminDb = getAdminDb();
   const usageRef = adminDb.collection("aiUsage").doc(uid);
   const today = new Date().toISOString().slice(0, 10);
@@ -130,7 +166,10 @@ async function incrementUsage(uid) {
     const snap = await tx.get(usageRef);
     const data = snap.exists ? snap.data() : {};
     const count = data.date === today ? (data.count || 0) : 0;
-    tx.set(usageRef, { date: today, count: count + 1, updatedAt: Date.now() });
+    tx.set(usageRef, {
+      date: today, count: count + 1, updatedAt: Date.now(),
+      ...safeMonthlyFields(data, Date.now(), usage),
+    });
     return count + 1;
   });
 }
@@ -155,7 +194,7 @@ async function peekCustom(uid, collectionName, dailyLimit) {
   const count = data.date === today ? (data.count || 0) : 0;
   return { allowed: count < dailyLimit, count, limit: dailyLimit };
 }
-async function incrementCustom(uid, collectionName) {
+async function incrementCustom(uid, collectionName, usage) {
   const adminDb = getAdminDb();
   const ref = adminDb.collection(collectionName).doc(uid);
   const today = new Date().toISOString().slice(0, 10);
@@ -163,14 +202,17 @@ async function incrementCustom(uid, collectionName) {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : {};
     const count = data.date === today ? (data.count || 0) : 0;
-    tx.set(ref, { date: today, count: count + 1, updatedAt: Date.now() });
+    tx.set(ref, {
+      date: today, count: count + 1, updatedAt: Date.now(),
+      ...safeMonthlyFields(data, Date.now(), usage),
+    });
     return count + 1;
   });
 }
 async function peekHelp(uid) { return peekCustom(uid, "aiHelpUsage", HELP_DAILY_LIMIT); }
-async function incrementHelp(uid) { return incrementCustom(uid, "aiHelpUsage"); }
+async function incrementHelp(uid, usage) { return incrementCustom(uid, "aiHelpUsage", usage); }
 async function peekDupeCheck(uid) { return peekCustom(uid, "aiDupeCheckUsage", DUPE_CHECK_DAILY_LIMIT); }
-async function incrementDupeCheck(uid) { return incrementCustom(uid, "aiDupeCheckUsage"); }
+async function incrementDupeCheck(uid, usage) { return incrementCustom(uid, "aiDupeCheckUsage", usage); }
 
 // ── Anthropic proxy ───────────────────────────────────────────────────────────
 exports.anthropicProxy = functions
@@ -247,10 +289,10 @@ exports.anthropicProxy = functions
       if (upstream.ok) {
         try {
           const count = isHelp
-            ? await incrementHelp(uid)
+            ? await incrementHelp(uid, data && data.usage)
             : isDupeCheck
-              ? await incrementDupeCheck(uid)
-              : await incrementUsage(uid);
+              ? await incrementDupeCheck(uid, data && data.usage)
+              : await incrementUsage(uid, data && data.usage);
           res.set("X-AI-Usage", String(count));
         } catch (e) {
           console.error("usage increment failed:", e);
