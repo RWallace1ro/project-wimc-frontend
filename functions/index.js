@@ -49,6 +49,24 @@ function getAdminDb() {
 // the ladder the pricing page advertises (Free 3 / Pro 10 / Pro+AI 50).
 const AI_LIMITS = { free: 3, pro: 10, pro_ai: 50 };
 
+// The model every AI feature uses. The app (and apps already installed on
+// phones) send older model names; Anthropic retires old names on a schedule
+// (claude-sonnet-4-5 stopped working 2026-11-30 and took every AI feature down),
+// so the SERVER swaps any retired name for the current one. The next time a model
+// is retired, change CURRENT_MODEL here and redeploy — no app update needed.
+const CURRENT_MODEL = "claude-sonnet-5";
+const RETIRED_MODELS = new Set([
+  "claude-sonnet-4-5",
+  "claude-sonnet-4-20250514",
+  "claude-sonnet-4-0",
+  "claude-sonnet-3-7-20250219",
+  "claude-3-5-sonnet-20241022",
+  "claude-3-5-haiku-20241022",
+]);
+function resolveModel(requested) {
+  return typeof requested === "string" && RETIRED_MODELS.has(requested) ? CURRENT_MODEL : requested;
+}
+
 // The WIMC Assistant (in-app help bot) is exempt from the tier AI ladder so
 // support is always available — but it gets its own generous daily cap (tracked
 // separately) to bound abuse.
@@ -280,7 +298,7 @@ exports.anthropicProxy = functions
           "x-api-key": process.env.ANTHROPIC_API_KEY,
           "anthropic-version": "2023-06-01",
         },
-        body: JSON.stringify({ ...anthropicBody, stream: false }),
+        body: JSON.stringify({ ...anthropicBody, model: resolveModel(anthropicBody.model), stream: false }),
       });
       const data = await upstream.json();
       // Only charge the user's daily limit on a genuine successful response —
