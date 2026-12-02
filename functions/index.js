@@ -498,6 +498,12 @@ const TIER_BY_PRICE = {
   price_1UEbYqFHY9B8ibv9lpgPpw0s: "pro",     // Pro annual $47.99
   price_1UEbZqFHY9B8ibv9w5Pc56cd: "pro_ai",  // Pro+AI monthly $9.99
   price_1UEbaYFHY9B8ibv9Xy9O2G9I: "pro_ai",  // Pro+AI annual $94.99
+
+  // Price cut 2026-12: Pro $2.99/$23.99, Pro+AI $3.99/$37.99. Older prices stay mapped.
+  price_1Ui2APFHY9B8ibv9CTazWVdg: "pro",     // Pro monthly $2.99
+  price_1Ui2APFHY9B8ibv9tnyuRGpE: "pro",     // Pro annual $23.99
+  price_1Ui1w2FHY9B8ibv9d1KVcVSR: "pro_ai",  // Pro+AI monthly $3.99
+  price_1Ui1w2FHY9B8ibv9MZrT0yUd: "pro_ai",  // Pro+AI annual $37.99
 };
 
 // Lazy Stripe client (secret is only bound at runtime via runWith).
