@@ -20,7 +20,9 @@ service cloud.firestore {
               'subscriptionStatus', 'subscriptionUpdatedAt', 'currentPeriodEnd',
               'stripeCustomerId', 'stripeSubscriptionId', 'stripePriceId',
               'appleSubscriptionStatus', 'appleProductId', 'appleExpiresAt',
-              'appleSubscriptionUpdatedAt', 'iapStore'];
+              'appleSubscriptionUpdatedAt', 'iapStore',
+              'stripeUnlock', 'appleUnlock', 'lifetimeUnlock',
+              'appleUnlockUpdatedAt', 'unlockUpdatedAt'];
     }
 
     match /users/{userId} {

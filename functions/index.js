@@ -49,6 +49,68 @@ function getAdminDb() {
 // the ladder the pricing page advertises (Free 3 / Pro 10 / Pro+AI 50).
 const AI_LIMITS = { free: 3, pro: 10, pro_ai: 50 };
 
+// ── One-time "Unlock everything" + monthly AI credits (2026-12) ───────────────
+// WIMC moved from subscriptions to a single one-time purchase. Everyone WITHOUT
+// an active legacy subscription now draws AI from a MONTHLY CREDIT pool
+// (resets on the 1st, UTC) instead of a daily request count:
+//   free      -> CREDIT_ALLOWANCE.free     credits / month
+//   unlocked  -> CREDIT_ALLOWANCE.unlocked credits / month
+// People who still hold an active Pro / Pro+AI subscription keep their old daily
+// limits (AI_LIMITS) for as long as that subscription lasts.
+// A credit is about $0.01 of Anthropic cost, measured from the token counts
+// Anthropic reports for each call, so a text request is ~1 credit and a
+// closet search over many photos is a few. The $ per million tokens below are
+// ASSUMPTIONS — confirm against the Anthropic console and adjust.
+const CREDIT_ALLOWANCE = { free: 3, unlocked: 15 };
+const CREDIT_USD = 0.01;
+const CREDIT_RATE_IN_PER_M = 3;
+const CREDIT_RATE_OUT_PER_M = 15;
+const MAX_CREDITS_PER_REQUEST = 10;
+
+function creditsForUsage(usage) {
+  const num = (v) => Math.max(0, Number(v) || 0);
+  const inTok = num(usage && usage.input_tokens);
+  const outTok = num(usage && usage.output_tokens);
+  if (!inTok && !outTok) return 1;
+  const usd = (inTok * CREDIT_RATE_IN_PER_M + outTok * CREDIT_RATE_OUT_PER_M) / 1e6;
+  return Math.min(MAX_CREDITS_PER_REQUEST, Math.max(1, Math.ceil(usd / CREDIT_USD - 1e-9)));
+}
+
+const isPaidSubTier = (t) => t === "pro" || t === "pro_ai";
+// Does the account hold a live Pro / Pro+AI SUBSCRIPTION (Stripe or in-app store)?
+// A lifetime unlock also sets the effective tier to pro_ai, so it must not count.
+function hasLegacySubscription(d) {
+  const x = d || {};
+  const stripeTier = x.stripeTier !== undefined ? x.stripeTier : (x.lifetimeUnlock ? "free" : x.tier);
+  return isPaidSubTier(stripeTier) || isPaidSubTier(x.appleTier);
+}
+// Which AI allowance applies: "unlimited" (owner bypass) | "legacy" (daily) |
+// "unlocked" | "free" (the last two use monthly credits).
+function aiAccountKind(d) {
+  const x = d || {};
+  if (x.aiUnlimited === true || x.aiUnlimited === "true") return "unlimited";
+  if (hasLegacySubscription(x)) return "legacy";
+  return x.lifetimeUnlock === true ? "unlocked" : "free";
+}
+function creditState(data, nowMs, kind) {
+  const month = new Date(nowMs).toISOString().slice(0, 7);
+  const d = data || {};
+  const used = d.creditMonth === month ? Math.max(0, Number(d.creditsUsed) || 0) : 0;
+  const limit = CREDIT_ALLOWANCE[kind] ?? CREDIT_ALLOWANCE.free;
+  return { month, used, limit, allowed: used < limit };
+}
+function creditFields(data, nowMs, kind, usage) {
+  const st = creditState(data, nowMs, kind);
+  return { creditMonth: st.month, creditsUsed: st.used + creditsForUsage(usage) };
+}
+
+// Which RevenueCat / Stripe purchases are the one-time unlock.
+function isUnlockProduct(productId, entitlementIds) {
+  const p = String(productId || "").toLowerCase();
+  if (p === "wimc_unlock" || p.startsWith("wimc_unlock:") || p.endsWith(".unlock")) return true;
+  return Array.isArray(entitlementIds) && entitlementIds.includes("unlock");
+}
+
 // The model every AI feature uses. The app (and apps already installed on
 // phones) send older model names; Anthropic retires old names on a schedule
 // (claude-sonnet-4-5 stopped working 2026-11-30 and took every AI feature down),
@@ -129,16 +191,23 @@ async function peekUsage(uid) {
   const data = usageSnap.exists ? usageSnap.data() : {};
   const userData = userSnap.exists ? userSnap.data() : {};
   const tier = userData.tier || "free";
-  // Owner/dev bypass: set aiUnlimited on a user doc to skip the daily cap
+  // Owner/dev bypass: set aiUnlimited on a user doc to skip the cap
   // (does NOT change their tier, so feature-gating still tests normally).
   // Accept boolean true OR the string "true" so a Firestore type mix-up
   // doesn't silently disable the bypass.
-  if (userData.aiUnlimited === true || userData.aiUnlimited === "true") {
-    return { allowed: true, count: 0, limit: Infinity, tier };
+  const kind = aiAccountKind(userData);
+  if (kind === "unlimited") {
+    return { allowed: true, count: 0, limit: Infinity, tier, kind };
   }
+  // Monthly CREDITS for free and unlocked accounts.
+  if (kind === "free" || kind === "unlocked") {
+    const st = creditState(data, Date.now(), kind);
+    return { allowed: st.allowed, count: st.used, limit: st.limit, tier, kind };
+  }
+  // Legacy subscribers keep the old daily request cap.
   const limit = AI_LIMITS[tier] ?? AI_LIMITS.free;
   const count = data.date === today ? (data.count || 0) : 0;
-  return { allowed: count < limit, count, limit, tier };
+  return { allowed: count < limit, count, limit, tier, kind };
 }
 // Monthly usage, kept on the SAME counter doc as the daily count (so account
 // deletion and the Firestore rules already cover it). Besides the request count
@@ -176,7 +245,7 @@ function safeMonthlyFields(data, nowMs, usage) {
     return {};
   }
 }
-async function incrementUsage(uid, usage) {
+async function incrementUsage(uid, usage, kind) {
   const adminDb = getAdminDb();
   const usageRef = adminDb.collection("aiUsage").doc(uid);
   const today = new Date().toISOString().slice(0, 10);
@@ -184,9 +253,14 @@ async function incrementUsage(uid, usage) {
     const snap = await tx.get(usageRef);
     const data = snap.exists ? snap.data() : {};
     const count = data.date === today ? (data.count || 0) : 0;
+    const creditPart = (kind === "free" || kind === "unlocked")
+      ? creditFields(data, Date.now(), kind, usage) : {};
     tx.set(usageRef, {
       date: today, count: count + 1, updatedAt: Date.now(),
       ...safeMonthlyFields(data, Date.now(), usage),
+      ...creditPart,
+      // keep this month's credits if this write didn't touch them (legacy kind)
+      ...(Object.keys(creditPart).length ? {} : (data.creditMonth ? { creditMonth: data.creditMonth, creditsUsed: data.creditsUsed || 0 } : {})),
     });
     return count + 1;
   });
@@ -264,23 +338,29 @@ exports.anthropicProxy = functions
 
     // ── Per-user daily rate limit (peek only — charged after success below) ───
     let tier = "free";
+    let aiKind = "legacy";
     try {
-      const { allowed, count, limit, tier: t } = isHelp
+      const { allowed, count, limit, tier: t, kind: k } = isHelp
         ? await peekHelp(uid)
         : isDupeCheck
           ? await peekDupeCheck(uid)
           : await peekUsage(uid);
       tier = t;
+      if (k) aiKind = k;
       if (!allowed) {
         const msg = isHelp
           ? `You've reached today's limit of ${limit} help questions. Please try again tomorrow.`
           : isDupeCheck
             ? `You've reached today's limit of ${limit} closet duplicate checks. Please try again tomorrow.`
-            : `You've reached today's limit of ${limit} AI requests. ${
-                tier === "pro_ai"
-                  ? "Please try again tomorrow."
-                  : "Upgrade your plan for more daily AI requests, or try again tomorrow."
-              }`;
+            : (aiKind === "free" || aiKind === "unlocked")
+              ? `You've used all ${limit} of your AI credits for this month. They reset on the 1st of next month.${
+                  aiKind === "free" ? " Unlock everything for a bigger monthly AI allowance." : ""
+                }`
+              : `You've reached today's limit of ${limit} AI requests. ${
+                  tier === "pro_ai"
+                    ? "Please try again tomorrow."
+                    : "Upgrade your plan for more daily AI requests, or try again tomorrow."
+                }`;
         res.status(429).json({ error: msg });
         return;
       }
@@ -310,7 +390,7 @@ exports.anthropicProxy = functions
             ? await incrementHelp(uid, data && data.usage)
             : isDupeCheck
               ? await incrementDupeCheck(uid, data && data.usage)
-              : await incrementUsage(uid, data && data.usage);
+              : await incrementUsage(uid, data && data.usage, aiKind);
           res.set("X-AI-Usage", String(count));
         } catch (e) {
           console.error("usage increment failed:", e);
@@ -506,6 +586,12 @@ const TIER_BY_PRICE = {
   price_1Ui1w2FHY9B8ibv9MZrT0yUd: "pro_ai",  // Pro+AI annual $37.99
 };
 
+// One-time "Unlock everything" Stripe price(s) (mode: payment, not subscription).
+// Fill in the LIVE price id once it is created in the Stripe dashboard.
+const UNLOCK_PRICE_IDS = new Set([
+  // "price_..."  // Unlock everything $4.99 (one-time)
+]);
+
 // Lazy Stripe client (secret is only bound at runtime via runWith).
 let _stripe = null;
 function getStripe() {
@@ -545,13 +631,31 @@ exports.createCheckoutSession = functions
     if (!uid) { res.status(401).json({ error: "Please sign in to subscribe." }); return; }
 
     const { priceId } = req.body || {};
-    if (!priceId || !TIER_BY_PRICE[priceId]) {
+    const isUnlock = !!priceId && UNLOCK_PRICE_IDS.has(priceId);
+    if (!priceId || (!isUnlock && !TIER_BY_PRICE[priceId])) {
       res.status(400).json({ error: "Unknown or missing price." });
       return;
     }
 
     try {
       const customerId = await getOrCreateCustomer(uid);
+      if (isUnlock) {
+        // One-time payment. uid + purchase kind are stamped on the session AND
+        // the payment intent so the webhook (and a later refund) can find the user.
+        const session = await getStripe().checkout.sessions.create({
+          mode: "payment",
+          customer: customerId,
+          line_items: [{ price: priceId, quantity: 1 }],
+          client_reference_id: uid,
+          metadata: { firebaseUID: uid, purchase: "unlock" },
+          payment_intent_data: { metadata: { firebaseUID: uid, purchase: "unlock" } },
+          allow_promotion_codes: true,
+          success_url: `${appUrlFor(req)}/home?checkout=success`,
+          cancel_url: `${appUrlFor(req)}/pricing?checkout=cancel`,
+        });
+        res.json({ url: session.url });
+        return;
+      }
       const session = await getStripe().checkout.sessions.create({
         mode: "subscription",
         customer: customerId,
@@ -741,6 +845,22 @@ async function claimEmail(adminDb, key) {
   }
 }
 
+// Record (or remove) the one-time unlock on users/{uid}. `field` is
+// "stripeUnlock" or "appleUnlock" (Apple/Google via RevenueCat); the
+// syncEffectiveTier trigger turns either into lifetimeUnlock + tier.
+// update(), not a merge-set, so a deleted account is never re-created.
+async function setUnlock(uid, field, value, why) {
+  if (!(await authUserExists(uid))) return;
+  try {
+    await getAdminDb().collection("users").doc(uid).set(
+      { [field]: value, unlockUpdatedAt: new Date().toISOString() }, { merge: true });
+    console.log(`setUnlock: ${field}=${value} (${why})`);
+  } catch (e) {
+    console.error("setUnlock failed:", e);
+    throw e;
+  }
+}
+
 // ── Stripe Webhook (signature-verified) ───────────────────────────────────────
 // Updates users/{uid} subscription state. Stripe (not a browser) calls this, so
 // no CORS. Signature verification requires the RAW body (req.rawBody).
@@ -868,6 +988,11 @@ exports.stripeWebhook = functions
         case "checkout.session.completed": {
           const session = event.data.object;
           const uid = session.client_reference_id;
+          if (session.mode === "payment" && session.metadata?.purchase === "unlock"
+              && session.payment_status === "paid" && uid) {
+            await setUnlock(uid, "stripeUnlock", true, "checkout " + session.id);
+            break;
+          }
           if (session.subscription && uid) {
             const sub = await stripe.subscriptions.retrieve(session.subscription);
             // Ensure the uid is on the subscription metadata for future events.
@@ -908,6 +1033,19 @@ exports.stripeWebhook = functions
             invoice.lines?.data?.[0]?.parent?.subscription_item_details?.subscription ||
             invoice.lines?.data?.[0]?.subscription;
           if (subId) await applySubscription(subId);
+          break;
+        }
+        // Refund of the one-time unlock: take the unlock away again. Must be in
+        // the endpoint's selected events (charge.refunded) in the Stripe dashboard.
+        case "charge.refunded": {
+          const charge = event.data.object;
+          if (charge.refunded && charge.payment_intent) {
+            const pi = await stripe.paymentIntents.retrieve(charge.payment_intent);
+            const uid = pi.metadata?.firebaseUID;
+            if (uid && pi.metadata?.purchase === "unlock") {
+              await setUnlock(uid, "stripeUnlock", false, "refund " + charge.id);
+            }
+          }
           break;
         }
         default:
@@ -977,14 +1115,19 @@ exports.syncEffectiveTier = functions.firestore
       : (data.tier || "free");
     const appleTier = data.appleTier || "free";
 
-    const effective = higherTier(stripeTier, appleTier);
+    // One-time unlock (Stripe web purchase OR Apple/Google via RevenueCat): grants
+    // everything, i.e. the top tier, for good.
+    const lifetime = data.stripeUnlock === true || data.appleUnlock === true;
+    const effective = lifetime
+      ? "pro_ai"
+      : higherTier(stripeTier, appleTier);
 
     // Guard against re-triggering itself: only write if something actually
     // changed (either the effective tier, or backfilling a missing stripeTier).
     const needsStripeTierBackfill = data.stripeTier === undefined;
-    if (data.tier === effective && !needsStripeTierBackfill) return null;
+    if (data.tier === effective && data.lifetimeUnlock === lifetime && !needsStripeTierBackfill) return null;
 
-    const patch = { tier: effective };
+    const patch = { tier: effective, lifetimeUnlock: lifetime };
     if (needsStripeTierBackfill) patch.stripeTier = stripeTier;
 
     // update(), NOT set({merge:true}): this trigger runs a moment AFTER the
@@ -1106,6 +1249,37 @@ function decideAppleState(event, nowMs, current) {
   };
 }
 
+// One-time unlock purchased through an in-app store (App Store / Google Play).
+// Returns null when the event is NOT about the unlock product, so subscription
+// events keep going through decideAppleState untouched (a NON_RENEWING_PURCHASE
+// of the unlock must never reach it: with no expiry it would read as "lapsed"
+// and wipe an active subscription).
+function decideUnlockEvent(event, nowMs, current) {
+  const ids = Array.isArray(event.entitlement_ids)
+    ? event.entitlement_ids
+    : (event.entitlement_id ? [event.entitlement_id] : []);
+  if (!isUnlockProduct(event.product_id, ids)) return null;
+  const eventAtIso = new Date(Number(event.event_timestamp_ms) || nowMs).toISOString();
+  if (current?.appleUnlockUpdatedAt && current.appleUnlockUpdatedAt > eventAtIso) {
+    return { skip: true, reason: `stale ${event.type} (older than the last applied unlock event)` };
+  }
+  let value = null;
+  if (event.type === "NON_RENEWING_PURCHASE" || event.type === "INITIAL_PURCHASE"
+      || event.type === "REFUND_REVERSED" || event.type === "UNCANCELLATION") value = true;
+  else if (event.type === "CANCELLATION" || event.type === "EXPIRATION") value = false;
+  if (value === null) return { skip: true, reason: `ignoring ${event.type || "unknown"} unlock event` };
+  return {
+    skip: false,
+    unlock: value,
+    fields: {
+      appleUnlock: value,
+      appleUnlockUpdatedAt: eventAtIso,
+      unlockUpdatedAt: new Date(nowMs).toISOString(),
+      iapStore: IAP_STORES.has(event.store) ? event.store : (event.store ? "OTHER" : null),
+    },
+  };
+}
+
 // ── Safety nets for lost or misrouted RevenueCat notices ──────────────────────
 // Both are pure so they can be tested without Firestore.
 
@@ -1126,19 +1300,24 @@ function realUserIds(list) {
 }
 function decideTransferAway(event, uid, nowMs, current) {
   if (realUserIds(event.transferred_to).includes(uid)) return { skip: true, reason: "account is also a recipient" };
-  if (!PAID_TIERS.has(current?.appleTier)) return { skip: true, reason: "no in-app-store plan to remove" };
+  const hasPlan = PAID_TIERS.has(current?.appleTier);
+  const hasUnlock = current?.appleUnlock === true;
+  if (!hasPlan && !hasUnlock) return { skip: true, reason: "no in-app-store plan to remove" };
   const eventAtIso = new Date(Number(event.event_timestamp_ms) || nowMs).toISOString();
   if (current?.appleSubscriptionUpdatedAt && current.appleSubscriptionUpdatedAt > eventAtIso) {
     return { skip: true, reason: "stale TRANSFER (a newer event was already applied)" };
   }
-  return {
-    skip: false,
-    fields: {
-      appleTier: "free",
-      appleSubscriptionStatus: "TRANSFER",
-      appleSubscriptionUpdatedAt: eventAtIso,
-    },
-  };
+  const fields = {};
+  if (hasPlan) {
+    fields.appleTier = "free";
+    fields.appleSubscriptionStatus = "TRANSFER";
+    fields.appleSubscriptionUpdatedAt = eventAtIso;
+  }
+  if (hasUnlock) {
+    fields.appleUnlock = false;
+    fields.appleUnlockUpdatedAt = eventAtIso;
+  }
+  return { skip: false, fields };
 }
 
 // Expiry backstop. RevenueCat normally sends EXPIRATION; if that notice is ever
@@ -1226,8 +1405,13 @@ exports.revenuecatWebhook = functions
       let outcome = null;
       await getAdminDb().runTransaction(async (tx) => {
         const cur = (await tx.get(ref)).data() || {};
-        outcome = decideAppleState(event, Date.now(), cur);
-        if (!outcome.skip) tx.set(ref, outcome.fields, { merge: true });
+        outcome = decideUnlockEvent(event, Date.now(), cur);
+        if (outcome) {
+          if (!outcome.skip) tx.set(ref, outcome.fields, { merge: true });
+        } else {
+          outcome = decideAppleState(event, Date.now(), cur);
+          if (!outcome.skip) tx.set(ref, outcome.fields, { merge: true });
+        }
       });
 
       // One line per event (no personal data) so a production purchase can be
@@ -1235,7 +1419,8 @@ exports.revenuecatWebhook = functions
       console.log(
         `revenuecatWebhook: ${event.type} env=${event.environment || "?"} ` +
         `product=${event.product_id || "-"} -> ` +
-        (outcome.skip ? `skipped (${outcome.reason})` : `appleTier=${outcome.appleTier}`)
+        (outcome.skip ? `skipped (${outcome.reason})`
+          : (outcome.unlock !== undefined ? `appleUnlock=${outcome.unlock}` : `appleTier=${outcome.appleTier}`))
       );
 
       res.json({ received: true });
