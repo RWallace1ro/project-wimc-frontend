@@ -76,12 +76,34 @@ export default function TermsOfService() {
       </section>
 
       <section className="legal-page__section">
-        <h2>6. Subscriptions, Billing and Refunds</h2>
+        <h2>6. Purchases, Subscriptions, Billing and Refunds</h2>
         <p>
-          <strong>Plans.</strong> WIMC has a Free plan and two paid plans, Pro
-          and Pro + AI, each available monthly or annually. What each plan
+          <strong>Free version and one-time unlock.</strong> WIMC is free to
+          download and use with the limits described on the Pricing page. A
+          single one-time purchase, "Unlock Everything", removes those limits
+          and turns on every feature for your WIMC account. It is a one-time
+          payment — it does not renew and is not a subscription. What it
           includes, and its current price, is shown on the Pricing page on our
-          website and on the Pricing screen in the iPhone and Android apps.
+          website and on the Pricing screen in the iPhone and Android apps. If
+          you buy it on our website you are billed by Stripe; in the iPhone app,
+          by Apple; in the Android app, by Google Play. Your unlock is tied to
+          your WIMC account and works on the website and in both apps. If you
+          buy it more than once, please contact us for a refund of the extra
+          purchase.
+        </p>
+        <p>
+          <strong>AI credits.</strong> AI features draw on a monthly allowance
+          of credits that resets on the first day of each month (UTC). The size
+          of the allowance for free and unlocked accounts is shown on the
+          Pricing page. Unused credits do not carry over. We may adjust the
+          allowance and how many credits each AI feature uses, for example as
+          our costs change, and will show the current allowance in the app.
+        </p>
+        <p>
+          <strong>Older subscriptions.</strong> Before the one-time unlock,
+          WIMC offered two paid subscription plans, Pro and Pro + AI, each
+          monthly or annual. Accounts that still have one keep it, on the terms
+          below, until it is cancelled or ends.
         </p>
         <p>
           <strong>Billing.</strong> Paid plans renew automatically at the end of

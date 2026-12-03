@@ -9,6 +9,7 @@ import AddClothingModal from "../components/AddClothingModal/AddClothingModal";
 import { fetchImagesByTag, fetchVideosByTag } from "../utils/CloudinaryAPI";
 import VideoBin from "../components/VideoBin/VideoBin";
 import { ProGate, useTier } from "../context/TierContext";
+import { FREE_PHOTO_LIMIT, countClosetPhotos } from "../utils/freeLimit";
 import OutfitPreviewPanel from "../components/OutfitPreviewPanel/OutfitPreviewPanel";
 import AddClothingTrigger from "../components/AddClothingTrigger/AddClothingTrigger";
 import OutfitPlanner from "../components/OutfitPlanner/OutfitPlanner";
@@ -155,7 +156,7 @@ function ClosetData({
     Sunday: [],
   });
 
-  const { requirePro } = useTier();
+  const { requirePro, isPro } = useTier();
 
   // Closet is unisex now — no more gender toggle or gender-derived tag prefix.
   const closetSections = getClosetSections();
@@ -229,10 +230,22 @@ function ClosetData({
   // Add from inside an open section card: keep the card OPEN underneath so
   // the user sees the new item appear in the grid without reopening it.
   // selectedSection is left untouched (it may differ from the sub-section tag).
-  const openAddForSection = (tag) => {
+  // Free accounts are capped at FREE_PHOTO_LIMIT closet photos (soft limit —
+  // see utils/freeLimit.js). Every "add an item" entry point goes through this.
+  // Unlocked / subscribed accounts skip the check entirely.
+  const requestAdd = async (open) => {
+    if (isPro) { open(); return; }
+    const count = await countClosetPhotos(getClosetSections().map((s) => s.tag));
+    if (count >= FREE_PHOTO_LIMIT) {
+      requirePro(`Adding more than ${FREE_PHOTO_LIMIT} photos`);
+      return;
+    }
+    open();
+  };
+  const openAddForSection = (tag) => requestAdd(() => {
     setAddCategory(tag);
     setIsAddModalOpen(true);
-  };
+  });
   const handleCardClick = (section) => {
     setSelectedSection(section);
     setIsModalOpen(true);
@@ -309,10 +322,10 @@ function ClosetData({
       <section className="closet-data">
         <aside className="closet-data__side-left">
           <AddClothingTrigger
-            onOpen={() => {
+            onOpen={() => requestAdd(() => {
               resetModals();
               setIsAddModalOpen(true);
-            }}
+            })}
           />
           <OutfitPreviewPanel onSelectionChange={setPreviewSelection} incomingItems={previewIncoming} />
           <aside className="closet-data__side-container">
@@ -378,11 +391,11 @@ function ClosetData({
                 latestUploadUrl={latestUpload?.url || null}
                 placeholderUrl={section.placeholderUrl}
                 onClick={() => handleCardClick(section.tag)}
-                onAdd={() => {
+                onAdd={() => requestAdd(() => {
                   resetModals();
                   setSelectedSection(section.tag);
                   setIsAddModalOpen(true);
-                }}
+                })}
                 onTryOn={() => handleTryOnFromCard(section.tag)}
                 onCustomizeBg={() => {
                   setBgPickerSection(section.tag);

@@ -45,10 +45,11 @@ export default function PrivacyPolicy() {
           not use it to train its models.
         </p>
         <p>
-          If you subscribe to a paid plan on our website, your payment is
-          processed by Stripe. If you subscribe in the iPhone app, your purchase
-          is processed by Apple through the App Store; if you subscribe in the
-          Android app, it is processed by Google through Google Play. We do not
+          If you buy the one-time unlock (or subscribe to an older paid plan) on
+          our website, your payment is processed by Stripe. If you buy in the
+          iPhone app, your purchase is processed by Apple through the App Store;
+          if you buy in the Android app, it is processed by Google through
+          Google Play. We do not
           receive or store your full card number or your Apple or Google payment
           details — Stripe, Apple, and Google share with us only what's needed
           to manage your subscription (such as your plan, billing status, and

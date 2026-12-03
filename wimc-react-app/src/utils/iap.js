@@ -46,6 +46,14 @@ const PLAY_TO_CANONICAL_PRODUCT = {
   "wimc_pro_ai:monthly": "com.gingerfaith.wimc.proai.monthly",
   "wimc_pro_ai:annual": "com.gingerfaith.wimc.proai.annual",
 };
+// The one-time "Unlock Everything" purchase (non-consumable). App Store product
+// id and Google Play one-time product id are both "wimc_unlock" (Play may append
+// ":<purchaseOptionId>"). Keep in sync with functions/index.js isUnlockProduct.
+export function isUnlockProductId(productId) {
+  const p = String(productId || "").toLowerCase();
+  return p === "wimc_unlock" || p.startsWith("wimc_unlock:") || p.endsWith(".unlock");
+}
+
 export function canonicalProductId(productId) {
   if (!productId) return null;
   return PLAY_TO_CANONICAL_PRODUCT[productId] || productId;
@@ -181,6 +189,7 @@ export async function restorePurchases() {
 
 function tierFromEntitlements(customerInfo) {
   const active = customerInfo?.entitlements?.active || {};
+  if (active.unlock) return "pro_ai"; // lifetime unlock grants everything
   if (active.pro_ai) return "pro_ai";
   if (active.pro) return "pro";
   return "free";

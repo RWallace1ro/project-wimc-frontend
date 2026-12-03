@@ -261,7 +261,7 @@ const SCRIPTS = [
   "The Outfit Preview Panel lets you build looks by tapping items to select them. Save favorites, share your outfit, and print any look you create.",
   "Plan your whole week ahead with the 7-day Outfit Planner. Assign outfits to each day, and export or import your plans anytime.",
   "The Travel Pack Panel helps you pack smarter for any trip, with an AI Packing Assistant that suggests exactly what you'll need.",
-  "WIMC has five AI features built in — an AI Stylist that can build a full outfit from your own closet, Natural Language Search, a Smart Donation Advisor, AI Style Feedback after try-ons, and a full AI Shopping Assistant. Your plan sets how many AI requests you get each day.",
+  "WIMC has five AI features built in — an AI Stylist that can build a full outfit from your own closet, Natural Language Search, a Smart Donation Advisor, AI Style Feedback after try-ons, and a full AI Shopping Assistant. AI runs on a monthly pool of credits that refills on the 1st of each month.",
   "The Try-On Studio lets you record outfit videos using your front or rear camera. After recording, get personalized AI Style Feedback covering what works, style tips, and how to complete the look.",
   "The Carousel turns your whole closet into a full-screen ambient slideshow — great as a background display, or cast to a TV. Adjust the speed, and even add your own background music.",
   "Every video you record lives in your Video Bin, browsable in a grid or list view with custom titles and timestamps. Download or share your favorites anytime.",

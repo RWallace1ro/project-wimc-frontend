@@ -4,10 +4,7 @@ import { Capacitor } from "@capacitor/core";
 import useCloseStandalonePage from "../utils/useCloseStandalonePage";
 import "./FAQ.css";
 
-// Same reasoning as Pricing.js/UpgradeModal.js/WIMCAssistant.js — Apple
-// treats naming a specific paid tier or price in the native app's UI as an
-// implicit offer to sell it, requiring a registered Apple In-App Purchase
-// product. Every tier name/price mention below is genericized on native.
+// Native builds omit dollar amounts (the store shows the localized price).
 const NATIVE_PLATFORM = Capacitor.isNativePlatform();
 // The Android app bills through Google Play, the iPhone app through the App Store.
 const ANDROID = Capacitor.getPlatform() === "android";
@@ -117,7 +114,7 @@ const SECTIONS = [
       },
       {
         q: "What is AI Style Feedback?",
-        a: "After you record or upload a try-on video in the Try-On Studio, AI Style Feedback gives you personalized coaching — what's working, style tips, and how to complete the look. The Try-On Studio is a Pro feature.",
+        a: "After you record or upload a try-on video in the Try-On Studio, AI Style Feedback gives you personalized coaching — what's working, style tips, and how to complete the look. The Try-On Studio is included with Unlock Everything.",
       },
       {
         q: "What is the WIMC Assistant?",
@@ -125,9 +122,7 @@ const SECTIONS = [
       },
       {
         q: "How many AI requests do I get?",
-        a: NATIVE_PLATFORM
-          ? "AI usage is set by your plan and resets daily. This pool covers the AI Stylist, Packing Assistant, Donation Advisor, Closet Search, and Style Feedback. If you reach your limit, you can upgrade for more (managed through our website) or wait until the next day."
-          : "AI usage is set by your plan and resets daily: Free includes 3 AI requests per day, Pro includes 10 per day, and Pro + AI includes 50 per day. This pool covers the AI Stylist, Packing Assistant, Donation Advisor, Closet Search, and Style Feedback. If you reach your limit, you can upgrade for more or wait until the next day.",
+        a: "AI features run on a monthly pool of credits that refills on the 1st of every month. A simple question uses about 1 credit; photo-based features like Closet Search use a few. Free accounts get 3 credits a month and unlocked accounts get 15. The pool covers the AI Stylist, Packing Assistant, Donation Advisor, Closet Search, and Style Feedback. If you run out, the credits come back on the 1st. (If you still have an older Pro or Pro + AI subscription, it keeps its daily AI limits until you cancel it.)",
       },
       {
         q: "Is my data used to train the AI?",
@@ -161,15 +156,15 @@ const SECTIONS = [
     items: [
       {
         q: "What is the Try-On Studio?",
-        a: `The Try-On Studio (🎬 Try On) lets you record an outfit video using your front or rear camera, or upload one. Each video can be saved to your Video Bin, and you can request AI Style Feedback on it. ${NATIVE_PLATFORM ? "This requires a paid plan, managed through our website." : "The Try-On Studio is a Pro feature."}`,
+        a: `The Try-On Studio (🎬 Try On) lets you record an outfit video using your front or rear camera, or upload one. Each video can be saved to your Video Bin, and you can request AI Style Feedback on it. This is included with Unlock Everything.`,
       },
       {
         q: "What is the Carousel?",
-        a: `The Carousel (🎞️ Carousel) is a full-screen, ambient slideshow of every photo across your closet — great as a background display, or cast to a TV via AirPlay/Chromecast. You can play/pause, adjust the speed, and turn on optional background music (with volume control, or use your own audio file for that session). ${NATIVE_PLATFORM ? "This requires a paid plan, managed through our website." : "The Carousel is a Pro feature."}`,
+        a: `The Carousel (🎞️ Carousel) is a full-screen, ambient slideshow of every photo across your closet — great as a background display, or cast to a TV via AirPlay/Chromecast. You can play/pause, adjust the speed, and turn on optional background music (with volume control, or use your own audio file for that session). This is included with Unlock Everything.`,
       },
       {
         q: "What is the Receipts tracker?",
-        a: `The Receipts tracker (🧾 Receipts) lets you store purchase receipts as photos, PDFs, or notes, filter them by category or return status, mark items as returned, and back up or restore your receipts across devices. ${NATIVE_PLATFORM ? "This requires a paid plan, managed through our website." : "Receipts is a Pro feature."}`,
+        a: `The Receipts tracker (🧾 Receipts) lets you store purchase receipts as photos, PDFs, or notes, filter them by category or return status, mark items as returned, and back up or restore your receipts across devices. This is included with Unlock Everything.`,
       },
       {
         q: "What is the Weather feature?",
@@ -177,7 +172,7 @@ const SECTIONS = [
       },
       {
         q: "What is the Video Bin?",
-        a: `The Video Bin is a dedicated space for styling videos, haul videos, or try-on recordings you want to keep alongside your closet. Videos are stored securely and can be played directly in the app. ${NATIVE_PLATFORM ? "This requires a paid plan, managed through our website." : "The Video Bin is a Pro feature."}`,
+        a: `The Video Bin is a dedicated space for styling videos, haul videos, or try-on recordings you want to keep alongside your closet. Videos are stored securely and can be played directly in the app. This is included with Unlock Everything.`,
       },
     ],
   },
@@ -203,35 +198,27 @@ const SECTIONS = [
     items: [
       {
         q: "Is WIMC free to use?",
-        a: NATIVE_PLATFORM
-          ? "Yes — the free plan includes all eight closet sections (with sub-sections), up to 50 photo uploads, basic outfit preview, weather-based suggestions, the Shopping List and Wish List, and a daily taste of the AI Stylist. Additional features are available with a paid plan — see the Pricing screen."
-          : "Yes — the Free plan includes all eight closet sections (with sub-sections), up to 50 photo uploads, basic outfit preview, weather-based suggestions, the Shopping List and Wish List, and a daily taste of the AI Stylist (3 requests per day). Upgrading unlocks unlimited uploads and the Pro features below.",
+        a: "Yes — WIMC is free to download. The free version includes all eight closet sections (with sub-sections), up to 50 photo uploads, basic outfit preview, weather-based suggestions, the Shopping List and Wish List, and a small monthly taste of the AI Stylist (3 AI credits a month). A single one-time purchase, Unlock Everything, removes the limits and turns on every feature.",
       },
       {
-        q: "What are the plans and what's included?",
-        a: NATIVE_PLATFORM
-          ? "There are three plans. Free: core closet organization, Shopping List, Wish List, and 3 AI requests/day. Pro: everything in Free plus unlimited uploads, the Kids' Closet and Pet Closet, Travel Pack Planner, Outfit of the Day, Donate Bin history, Video Bin, Try-On Studio, the Carousel slideshow, the Receipts tracker, and 10 AI requests/day. Pro + AI: everything in Pro plus 50 AI requests/day, the full AI suite, unlimited kids' profiles, and priority access to new features. Current prices are on the Pricing screen."
-          : "There are three plans. Free ($0): core closet organization, Shopping List, Wish List, and 3 AI requests/day. Pro ($2.99/mo or $23.99/yr): everything in Free plus unlimited uploads, the Kids' Closet and Pet Closet, Travel Pack Planner, Outfit of the Day, Donate Bin history, Video Bin, Try-On Studio, the Carousel slideshow, the Receipts tracker, and 10 AI requests/day. Pro + AI ($3.99/mo or $37.99/yr): everything in Pro plus 50 AI requests/day, the full AI suite, unlimited kids' profiles, and priority access to new features.",
+        q: "What does Unlock Everything include?",
+        a: "Everything: unlimited photo uploads, the Kids' Closet and Pet Closet, Travel Pack Planner, Outfit of the Day, Donate Bin history, Video Bin, Try-On Studio, the Carousel slideshow, the Receipts tracker, and the full AI suite with 15 AI credits every month.",
       },
       {
-        q: "How much does the Pro plan cost?",
+        q: "How much does it cost?",
         a: NATIVE_PLATFORM
-          ? `Current prices are shown on the Pricing screen, and you can subscribe there. Prices are set by ${STORE} for your region.`
-          : "Pro is $2.99 per month (or $23.99 per year), and Pro + AI is $3.99 per month (or $37.99 per year). You can manage or change your plan anytime from the Billing portal in your account settings.",
+          ? `Unlock Everything is a one-time purchase — there's no subscription and nothing renews. The price is shown on the Pricing screen and is set by ${STORE} for your region.`
+          : "Unlock Everything is a one-time payment of $4.99 — there's no subscription and nothing renews.",
       },
       {
-        q: "Can I subscribe on both the website and the app?",
-        a: NATIVE_PLATFORM
-          ? `Your plan is tied to your WIMC account, so a paid plan applies automatically wherever you're signed in. Subscribe in only one place — if you already have an active paid plan on this account, there's no need to subscribe again, and subscribing twice means two separate charges. To change or cancel ${ANDROID ? "a Google Play" : "an App Store"} subscription, ${MANAGE_IN_APP}.`
-          : "Your plan is tied to your WIMC account, so it works on the website and in the iPhone and Android apps — but please subscribe in only one place, or you'll be billed twice (the website and each app store bill separately). Subscribed on the website? Manage or cancel it from Settings → Subscription → Manage Subscription. Subscribed in the iPhone app? Manage or cancel it in your iPhone's Settings: tap your name, then Subscriptions. Subscribed in the Android app? Open the Google Play Store app, tap your profile icon, then Payments & subscriptions, then Subscriptions. Not sure which you used? Apple and Google receipts come from Apple and Google; website receipts come from Stripe. If you did end up subscribed in both places, cancel one and email wimcsupport@gingerfaith.com and we'll review it with you.",
+        q: "Do I need to buy it again on each device?",
+        a: "No. Your unlock is tied to your WIMC account, so it works on the website and in the iPhone and Android apps. If you bought it on one, just sign in to the same account on the others. On a phone you can also tap Restore Purchases on the Pricing screen. Please buy it in only one place — buying it in two places means two separate charges.",
       },
       {
-        q: "How do I cancel my subscription?",
+        q: "I have an older Pro or Pro + AI subscription — what happens to it?",
         a: NATIVE_PLATFORM
-          ? (ANDROID
-            ? "If you subscribed in the app, cancel anytime in Google Play: open the Google Play Store app, tap your profile icon, then Payments & subscriptions, then Subscriptions, then WIMC. There are no cancellation fees, and your paid access continues until the end of the current billing period."
-            : "If you subscribed in the app, cancel anytime in your iPhone's Settings: tap your name, then Subscriptions, then WIMC. There are no cancellation fees, and your paid access continues until the end of the current billing period.")
-          : "You can cancel anytime — no cancellation fees, no questions asked, and your paid access continues until the end of the current billing period. If you subscribed on the website, use Settings → Subscription → Manage Subscription. If you subscribed in the iPhone app, cancel in your iPhone's Settings: tap your name, then Subscriptions, then WIMC. If you subscribed in the Android app, cancel in the Google Play Store app: profile icon, Payments & subscriptions, Subscriptions, then WIMC.",
+          ? `Nothing changes unless you want it to. Your subscription keeps working until you cancel it. If you'd rather pay once, buy Unlock Everything and then cancel the subscription so you aren't charged again — ${MANAGE_IN_APP}, then choose WIMC. There are no cancellation fees, and access continues to the end of the period you've already paid for.`
+          : "Nothing changes unless you want it to. Your subscription keeps working until you cancel it. If you'd rather pay once, buy Unlock Everything and then cancel the subscription so you aren't charged again. Subscribed on the website? Use Settings → Subscription → Manage Subscription. Subscribed in the iPhone app? Open your iPhone's Settings, tap your name, then Subscriptions, then WIMC. Subscribed in the Android app? Open the Google Play Store app, tap your profile icon, then Payments & subscriptions, then Subscriptions, then WIMC. There are no cancellation fees, and access continues to the end of the period you've already paid for.",
       },
       {
         q: "Do you offer refunds?",

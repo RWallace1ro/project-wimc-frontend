@@ -288,7 +288,9 @@ export default function UserSettingsModal({
 }) {
   const [tab, setTab] = useState("profile");
   const navigate = useNavigate();
-  const { tier, viaApple, viaPlay, viaStripe } = useTier();
+  const { tier, viaApple, viaPlay, viaStripe, isUnlocked } = useTier();
+  // Unlocked with the one-time purchase and NOT paying for any subscription.
+  const unlockedOnly = isUnlocked && !viaApple && !viaPlay && !viaStripe;
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalErr, setPortalErr] = useState("");
 
@@ -906,20 +908,26 @@ export default function UserSettingsModal({
             <div className="usm-subscription">
               <p className="usm-form__intro">
                 Your current plan:&nbsp;
-                <strong>WIMC {TIER_LABELS[tier] || "Free"}</strong>
+                <strong>{unlockedOnly ? "WIMC Unlocked ✓" : `WIMC ${TIER_LABELS[tier] || "Free"}`}</strong>
               </p>
 
-              {tier === "free" ? (
+              {unlockedOnly ? (
+                <p className="usm-subscription__hint">
+                  You've unlocked every WIMC feature with a one-time purchase — there's
+                  no subscription to manage or cancel.
+                </p>
+              ) : tier === "free" ? (
                 <>
                   <p className="usm-subscription__hint">
-                    Upgrade to unlock Kids' &amp; Pet Closets, planners, more AI, and more.
+                    Unlock Kids' &amp; Pet Closets, planners, unlimited uploads, a bigger
+                    monthly AI allowance, and more — with one one-time purchase.
                   </p>
                   <button
                     type="button"
                     className="usm-btn usm-btn--save"
                     onClick={() => { onClose?.(); navigate("/pricing"); }}
                   >
-                    ✨ See Plans
+                    ✨ Unlock Everything
                   </button>
                 </>
               ) : (

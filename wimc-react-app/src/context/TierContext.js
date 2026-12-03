@@ -6,15 +6,9 @@ import React, {
   useCallback,
 } from "react";
 import { doc, onSnapshot, getDocFromServer } from "firebase/firestore";
-import { Capacitor } from "@capacitor/core";
 import { db } from "../firebase";
 import UpgradeModal from "../components/UpgradeModal/UpgradeModal";
 import { configureIAP, logOutIAP } from "../utils/iap";
-
-// Same reasoning as Pricing.js/UpgradeModal.js/FAQ.js — naming a specific
-// paid tier in the native app's UI (even just a lock badge) is treated by
-// Apple as an implicit offer to sell it.
-const NATIVE_PLATFORM = Capacitor.isNativePlatform();
 
 /**
  * TierContext — the single source of truth for the signed-in user's plan.
@@ -32,6 +26,10 @@ const TierContext = createContext({
   ready: false,
   isPro: false,
   isProAI: false,
+  // True once the one-time "Unlock Everything" purchase is on the account
+  // (users/{uid}.lifetimeUnlock, set server-side). An unlocked account also has
+  // tier "pro_ai", so every feature gate already passes.
+  isUnlocked: false,
   // Where a paid plan was bought — an account can hold an App Store plan, a
   // Stripe (website) plan, or both. Drives which cancel/manage instructions
   // Settings shows (Apple subscriptions can't be managed from the Stripe
@@ -64,9 +62,7 @@ export function ProGate({ feature, requiredTier = "pro", children }) {
   if (allowed) return children;
 
   const gate = requiredTier === "pro_ai" ? requireProAI : requirePro;
-  const badge = NATIVE_PLATFORM
-    ? "🔒 Upgrade"
-    : requiredTier === "pro_ai" ? "🔒 Pro + AI" : "🔒 Pro";
+  const badge = "🔒 Unlock";
   return (
     <div
       className="pro-gate"
@@ -91,6 +87,7 @@ function tierMeets(tier, required) {
 export function TierProvider({ uid, children }) {
   const [tier, setTier] = useState("free");
   const [priceId, setPriceId] = useState(null);
+  const [isUnlocked, setIsUnlocked] = useState(false);
   const [ready, setReady] = useState(false);
   const [sources, setSources] = useState({ viaApple: false, viaPlay: false, viaStripe: false, appleProductId: null });
   const [modal, setModal] = useState({ open: false, feature: "", requiredTier: "pro" });
@@ -105,7 +102,7 @@ export function TierProvider({ uid, children }) {
 
   useEffect(() => {
     if (!uid) {
-      setTier("free"); setPriceId(null);
+      setTier("free"); setPriceId(null); setIsUnlocked(false);
       setSources({ viaApple: false, viaPlay: false, viaStripe: false, appleProductId: null });
       setReady(true); return;
     }
@@ -127,6 +124,7 @@ export function TierProvider({ uid, children }) {
       const t = d?.tier;
       setTier(t === "pro" || t === "pro_ai" ? t : "free");
       setPriceId(d?.stripePriceId || null);
+      setIsUnlocked(d?.lifetimeUnlock === true);
       // Accounts that subscribed on the website before Apple IAP existed have
       // `tier` but no `stripeTier` until their doc is next written (see
       // syncEffectiveTier's backfill) — so a paid tier with no Apple plan
@@ -138,7 +136,7 @@ export function TierProvider({ uid, children }) {
         // all App Store purchases.
         viaApple: apple && d?.iapStore !== "PLAY_STORE",
         viaPlay: apple && d?.iapStore === "PLAY_STORE",
-        viaStripe: isPaid(d?.stripeTier) || (isPaid(t) && !apple),
+        viaStripe: isPaid(d?.stripeTier) || (isPaid(t) && !apple && d?.lifetimeUnlock !== true),
         // Only meaningful while an Apple plan is active — the field keeps the
         // LAST product after a lapse, which must not mark a card as current.
         appleProductId: apple ? (d?.appleProductId || null) : null,
@@ -181,7 +179,7 @@ export function TierProvider({ uid, children }) {
   const requireProAI = useCallback((feature) => gate("pro_ai", feature), [gate]);
 
   return (
-    <TierContext.Provider value={{ tier, priceId, ready, isPro, isProAI, viaApple: sources.viaApple, viaPlay: sources.viaPlay, viaStripe: sources.viaStripe, appleProductId: sources.appleProductId, requirePro, requireProAI }}>
+    <TierContext.Provider value={{ tier, priceId, ready, isPro, isProAI, isUnlocked, viaApple: sources.viaApple, viaPlay: sources.viaPlay, viaStripe: sources.viaStripe, appleProductId: sources.appleProductId, requirePro, requireProAI }}>
       {children}
       <UpgradeModal
         open={modal.open}
