@@ -211,13 +211,13 @@ const SECTIONS = [
         q: "What are the plans and what's included?",
         a: NATIVE_PLATFORM
           ? "There are three plans. Free: core closet organization, Shopping List, Wish List, and 3 AI requests/day. Pro: everything in Free plus unlimited uploads, the Kids' Closet and Pet Closet, Travel Pack Planner, Outfit of the Day, Donate Bin history, Video Bin, Try-On Studio, the Carousel slideshow, the Receipts tracker, and 10 AI requests/day. Pro + AI: everything in Pro plus 50 AI requests/day, the full AI suite, unlimited kids' profiles, and priority access to new features. Current prices are on the Pricing screen."
-          : "There are three plans. Free ($0): core closet organization, Shopping List, Wish List, and 3 AI requests/day. Pro ($5.99/mo or $47.99/yr): everything in Free plus unlimited uploads, the Kids' Closet and Pet Closet, Travel Pack Planner, Outfit of the Day, Donate Bin history, Video Bin, Try-On Studio, the Carousel slideshow, the Receipts tracker, and 10 AI requests/day. Pro + AI ($9.99/mo or $94.99/yr): everything in Pro plus 50 AI requests/day, the full AI suite, unlimited kids' profiles, and priority access to new features.",
+          : "There are three plans. Free ($0): core closet organization, Shopping List, Wish List, and 3 AI requests/day. Pro ($2.99/mo or $23.99/yr): everything in Free plus unlimited uploads, the Kids' Closet and Pet Closet, Travel Pack Planner, Outfit of the Day, Donate Bin history, Video Bin, Try-On Studio, the Carousel slideshow, the Receipts tracker, and 10 AI requests/day. Pro + AI ($3.99/mo or $37.99/yr): everything in Pro plus 50 AI requests/day, the full AI suite, unlimited kids' profiles, and priority access to new features.",
       },
       {
         q: "How much does the Pro plan cost?",
         a: NATIVE_PLATFORM
           ? `Current prices are shown on the Pricing screen, and you can subscribe there. Prices are set by ${STORE} for your region.`
-          : "Pro is $5.99 per month (or $47.99 per year), and Pro + AI is $9.99 per month (or $94.99 per year). You can manage or change your plan anytime from the Billing portal in your account settings.",
+          : "Pro is $2.99 per month (or $23.99 per year), and Pro + AI is $3.99 per month (or $37.99 per year). You can manage or change your plan anytime from the Billing portal in your account settings.",
       },
       {
         q: "Can I subscribe on both the website and the app?",
