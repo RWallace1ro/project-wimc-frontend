@@ -589,7 +589,7 @@ const TIER_BY_PRICE = {
 // One-time "Unlock everything" Stripe price(s) (mode: payment, not subscription).
 // Fill in the LIVE price id once it is created in the Stripe dashboard.
 const UNLOCK_PRICE_IDS = new Set([
-  // "price_..."  // Unlock everything $4.99 (one-time)
+  "price_1UlcBOFHY9B8ibv9UEDfBgWW",  // Unlock everything $4.99 (one-time)
 ]);
 
 // Lazy Stripe client (secret is only bound at runtime via runWith).
