@@ -28,7 +28,7 @@ const FREE_FEATURES = [
   { text: "Basic outfit preview", check: true },
   { text: "Weather-based outfit suggestions", check: true },
   { text: "Shopping List & Wish List", check: true },
-  { text: "AI Stylist — 3 AI credits / month", check: true },
+  { text: "AI features — 50 AI credits / month", check: true },
   { text: "Kids' Closet & Pet Closet", check: false },
   { text: "Travel Pack Planner", check: false },
   { text: "Video Bin & Donate Bin", check: false },
@@ -48,7 +48,7 @@ const UNLOCK_FEATURES = [
   { text: "🎞️ Carousel (ambient closet slideshow)", check: true },
   { text: "Outfit of the Day planner", check: true },
   { text: "Receipts tracker, backup & restore", check: true },
-  { text: "Full AI suite — 15 AI credits every month", check: true },
+  { text: "Full AI suite — 200 AI credits every month", check: true },
   { text: "AI Stylist, Packing Assistant, Donation Advisor & Closet Search", check: true },
 ];
 
@@ -268,9 +268,9 @@ export default function Pricing({ isLoggedIn }) {
 
         <p className="pricing-dup-note">
           <strong>About AI credits.</strong> AI features run on a monthly pool of
-          credits that refills on the 1st of every month. A simple question
-          uses about 1 credit; photo-based features like Closet Search use a few.
-          Free accounts get 3 credits a month; unlocked accounts get 15.
+          credits that refills on the 1st of every month. A question
+          uses 1 credit; a photo feature like Closet Search uses 3.
+          Free accounts get 50 credits a month; unlocked accounts get 200.
         </p>
 
         {NATIVE_PLATFORM ? (

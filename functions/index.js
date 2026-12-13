@@ -57,23 +57,16 @@ const AI_LIMITS = { free: 3, pro: 10, pro_ai: 50 };
 //   unlocked  -> CREDIT_ALLOWANCE.unlocked credits / month
 // People who still hold an active Pro / Pro+AI subscription keep their old daily
 // limits (AI_LIMITS) for as long as that subscription lasts.
-// A credit is about $0.01 of Anthropic cost, measured from the token counts
-// Anthropic reports for each call, so a text request is ~1 credit and a
-// closet search over many photos is a few. The $ per million tokens below are
-// ASSUMPTIONS — confirm against the Anthropic console and adjust.
-const CREDIT_ALLOWANCE = { free: 3, unlocked: 15 };
-const CREDIT_USD = 0.01;
-const CREDIT_RATE_IN_PER_M = 3;
-const CREDIT_RATE_OUT_PER_M = 15;
-const MAX_CREDITS_PER_REQUEST = 10;
+// Credits are flat so users can predict them: 1 per question, 3 per photo
+// feature. A closet search makes two calls (words, then photos), so its photo
+// call costs 2 and the whole search costs 3.
+const CREDIT_ALLOWANCE = { free: 50, unlocked: 200 };
 
-function creditsForUsage(usage) {
-  const num = (v) => Math.max(0, Number(v) || 0);
-  const inTok = num(usage && usage.input_tokens);
-  const outTok = num(usage && usage.output_tokens);
-  if (!inTok && !outTok) return 1;
-  const usd = (inTok * CREDIT_RATE_IN_PER_M + outTok * CREDIT_RATE_OUT_PER_M) / 1e6;
-  return Math.min(MAX_CREDITS_PER_REQUEST, Math.max(1, Math.ceil(usd / CREDIT_USD - 1e-9)));
+function creditsForRequest(feature, body) {
+  const messages = body && Array.isArray(body.messages) ? body.messages : [];
+  const hasImage = messages.some((m) => Array.isArray(m && m.content) && m.content.some((b) => b && b.type === "image"));
+  if (!hasImage) return 1;
+  return feature === "ai_closet_search" ? 2 : 3;
 }
 
 const isPaidSubTier = (t) => t === "pro" || t === "pro_ai";
@@ -99,9 +92,9 @@ function creditState(data, nowMs, kind) {
   const limit = CREDIT_ALLOWANCE[kind] ?? CREDIT_ALLOWANCE.free;
   return { month, used, limit, allowed: used < limit };
 }
-function creditFields(data, nowMs, kind, usage) {
+function creditFields(data, nowMs, kind, cost) {
   const st = creditState(data, nowMs, kind);
-  return { creditMonth: st.month, creditsUsed: st.used + creditsForUsage(usage) };
+  return { creditMonth: st.month, creditsUsed: st.used + (Number(cost) > 0 ? Number(cost) : 1) };
 }
 
 // Which RevenueCat / Stripe purchases are the one-time unlock.
@@ -112,21 +105,29 @@ function isUnlockProduct(productId, entitlementIds) {
 }
 
 // The model every AI feature uses. The app (and apps already installed on
-// phones) send older model names; Anthropic retires old names on a schedule
-// (claude-sonnet-4-5 stopped working 2026-11-30 and took every AI feature down),
-// so the SERVER swaps any retired name for the current one. The next time a model
-// is retired, change CURRENT_MODEL here and redeploy — no app update needed.
-const CURRENT_MODEL = "claude-sonnet-5";
-const RETIRED_MODELS = new Set([
-  "claude-sonnet-4-5",
-  "claude-sonnet-4-20250514",
-  "claude-sonnet-4-0",
-  "claude-sonnet-3-7-20250219",
-  "claude-3-5-sonnet-20241022",
-  "claude-3-5-haiku-20241022",
-]);
-function resolveModel(requested) {
-  return typeof requested === "string" && RETIRED_MODELS.has(requested) ? CURRENT_MODEL : requested;
+// phones) send their own model names; the SERVER ignores them and uses this one,
+// so a retired or expensive model can never be requested. To change models,
+// change CURRENT_MODEL here and redeploy — no app update needed.
+const CURRENT_MODEL = "claude-haiku-5-5";
+// The app asks for very short replies in places (200-300 tokens), which cuts
+// answers off. Give every reply some room, with a ceiling against abuse.
+const MIN_REPLY_TOKENS = 600;
+const MAX_REPLY_TOKENS = 4000;
+function outgoingRequest(body) {
+  const asked = Number(body && body.max_tokens) || 1000;
+  const out = {
+    ...body,
+    model: CURRENT_MODEL,
+    max_tokens: Math.min(MAX_REPLY_TOKENS, Math.max(MIN_REPLY_TOKENS, asked)),
+    stream: false,
+    // Thinking stays off: the app reads content[0].text as the answer.
+    thinking: { type: "disabled" },
+    output_config: { effort: "low" },
+  };
+  delete out.temperature;
+  delete out.top_p;
+  delete out.top_k;
+  return out;
 }
 
 // The WIMC Assistant (in-app help bot) is exempt from the tier AI ladder so
@@ -245,7 +246,7 @@ function safeMonthlyFields(data, nowMs, usage) {
     return {};
   }
 }
-async function incrementUsage(uid, usage, kind) {
+async function incrementUsage(uid, usage, kind, cost) {
   const adminDb = getAdminDb();
   const usageRef = adminDb.collection("aiUsage").doc(uid);
   const today = new Date().toISOString().slice(0, 10);
@@ -254,7 +255,7 @@ async function incrementUsage(uid, usage, kind) {
     const data = snap.exists ? snap.data() : {};
     const count = data.date === today ? (data.count || 0) : 0;
     const creditPart = (kind === "free" || kind === "unlocked")
-      ? creditFields(data, Date.now(), kind, usage) : {};
+      ? creditFields(data, Date.now(), kind, cost) : {};
     tx.set(usageRef, {
       date: today, count: count + 1, updatedAt: Date.now(),
       ...safeMonthlyFields(data, Date.now(), usage),
@@ -307,20 +308,6 @@ async function peekDupeCheck(uid) { return peekCustom(uid, "aiDupeCheckUsage", D
 async function incrementDupeCheck(uid, usage) { return incrementCustom(uid, "aiDupeCheckUsage", usage); }
 
 // ── Anthropic proxy ───────────────────────────────────────────────────────────
-// Quality trial of a cheaper model. Only accounts whose user doc has
-// aiTestHaiku: true are switched; everyone else stays on CURRENT_MODEL.
-const TEST_MODEL = "claude-haiku-5-5";
-async function isHaikuTester(uid) {
-  try {
-    const snap = await getAdminDb().collection("users").doc(uid).get();
-    const v = snap.exists ? snap.data().aiTestHaiku : false;
-    return v === true || v === "true";
-  } catch (e) {
-    console.error("tester check failed:", e);
-    return false;
-  }
-}
-
 exports.anthropicProxy = functions
   .runWith({ secrets: ["ANTHROPIC_API_KEY"] })
   .https.onRequest(async (req, res) => {
@@ -385,18 +372,7 @@ exports.anthropicProxy = functions
     }
 
     try {
-      const haiku = await isHaikuTester(uid);
-      // Thinking stays off for every request: the web app reads content[0].text
-      // as the answer, so a leading thinking block shows up as a blank reply (and
-      // thinking also eats into the small max_tokens the app asks for).
-      const outgoing = { ...anthropicBody, model: resolveModel(anthropicBody.model), stream: false, thinking: { type: "disabled" } };
-      if (haiku) {
-        outgoing.model = TEST_MODEL;
-        outgoing.output_config = { effort: "low" };
-        delete outgoing.temperature;
-        delete outgoing.top_p;
-        delete outgoing.top_k;
-      }
+      const outgoing = outgoingRequest(anthropicBody);
       const upstream = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
@@ -408,9 +384,7 @@ exports.anthropicProxy = functions
       });
       const data = await upstream.json();
       if (Array.isArray(data.content)) data.content = data.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking");
-      if (haiku) {
-        console.log("haiku-test", upstream.status, data.stop_reason, JSON.stringify(data.usage || data.error));
-      }
+      if (!upstream.ok) console.error("Anthropic error:", upstream.status, JSON.stringify(data.error));
       // Only charge the user's daily limit on a genuine successful response —
       // an error from Anthropic (rate limit, 5xx, bad request, etc.) shouldn't
       // cost them part of their quota.
@@ -420,7 +394,7 @@ exports.anthropicProxy = functions
             ? await incrementHelp(uid, data && data.usage)
             : isDupeCheck
               ? await incrementDupeCheck(uid, data && data.usage)
-              : await incrementUsage(uid, data && data.usage, aiKind);
+              : await incrementUsage(uid, data && data.usage, aiKind, creditsForRequest(feature, anthropicBody));
           res.set("X-AI-Usage", String(count));
         } catch (e) {
           console.error("usage increment failed:", e);

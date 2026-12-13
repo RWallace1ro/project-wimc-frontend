@@ -122,7 +122,7 @@ const SECTIONS = [
       },
       {
         q: "How many AI requests do I get?",
-        a: "AI features run on a monthly pool of credits that refills on the 1st of every month. A simple question uses about 1 credit; photo-based features like Closet Search use a few. Free accounts get 3 credits a month and unlocked accounts get 15. The pool covers the AI Stylist, Packing Assistant, Donation Advisor, Closet Search, and Style Feedback. If you run out, the credits come back on the 1st. (If you still have an older Pro or Pro + AI subscription, it keeps its daily AI limits until you cancel it.)",
+        a: "AI features run on a monthly pool of credits that refills on the 1st of every month. A question uses 1 credit; a photo feature like Closet Search uses 3. Free accounts get 50 credits a month and unlocked accounts get 200. The pool covers the AI Stylist, Packing Assistant, Donation Advisor, Closet Search, and Style Feedback. If you run out, the credits come back on the 1st. (If you still have an older Pro or Pro + AI subscription, it keeps its daily AI limits until you cancel it.)",
       },
       {
         q: "Is my data used to train the AI?",
@@ -198,11 +198,11 @@ const SECTIONS = [
     items: [
       {
         q: "Is WIMC free to use?",
-        a: "Yes — WIMC is free to download. The free version includes all eight closet sections (with sub-sections), up to 50 photo uploads, basic outfit preview, weather-based suggestions, the Shopping List and Wish List, and a small monthly taste of the AI Stylist (3 AI credits a month). A single one-time purchase, Unlock Everything, removes the limits and turns on every feature.",
+        a: "Yes — WIMC is free to download. The free version includes all eight closet sections (with sub-sections), up to 50 photo uploads, basic outfit preview, weather-based suggestions, the Shopping List and Wish List, and the AI features (50 AI credits a month). A single one-time purchase, Unlock Everything, removes the limits and turns on every feature.",
       },
       {
         q: "What does Unlock Everything include?",
-        a: "Everything: unlimited photo uploads, the Kids' Closet and Pet Closet, Travel Pack Planner, Outfit of the Day, Donate Bin history, Video Bin, Try-On Studio, the Carousel slideshow, the Receipts tracker, and the full AI suite with 15 AI credits every month.",
+        a: "Everything: unlimited photo uploads, the Kids' Closet and Pet Closet, Travel Pack Planner, Outfit of the Day, Donate Bin history, Video Bin, Try-On Studio, the Carousel slideshow, the Receipts tracker, and the full AI suite with 200 AI credits every month.",
       },
       {
         q: "How much does it cost?",
