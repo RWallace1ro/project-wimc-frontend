@@ -233,6 +233,21 @@ async function peekDupeCheck(uid) { return peekCustom(uid, "aiDupeCheckUsage", D
 async function incrementDupeCheck(uid, usage) { return incrementCustom(uid, "aiDupeCheckUsage", usage); }
 
 // ── Anthropic proxy ───────────────────────────────────────────────────────────
+// Quality trial of a cheaper model. Only accounts whose user doc has
+// aiTestHaiku: true are switched; everyone else is unaffected. Thinking is off
+// because the web app reads content[0].text as the answer.
+const TEST_MODEL = "claude-haiku-5-5";
+async function isHaikuTester(uid) {
+  try {
+    const snap = await adminDb.collection("users").doc(uid).get();
+    const v = snap.exists ? snap.data().aiTestHaiku : false;
+    return v === true || v === "true";
+  } catch (e) {
+    console.error("tester check failed:", e);
+    return false;
+  }
+}
+
 exports.anthropicProxy = functions
   .runWith({ secrets: ["ANTHROPIC_API_KEY"] })
   .https.onRequest(async (req, res) => {
@@ -291,6 +306,16 @@ exports.anthropicProxy = functions
     }
 
     try {
+      const haiku = await isHaikuTester(uid);
+      const outgoing = { ...anthropicBody, model: resolveModel(anthropicBody.model), stream: false };
+      if (haiku) {
+        outgoing.model = TEST_MODEL;
+        outgoing.thinking = { type: "disabled" };
+        outgoing.output_config = { effort: "low" };
+        delete outgoing.temperature;
+        delete outgoing.top_p;
+        delete outgoing.top_k;
+      }
       const upstream = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
@@ -298,9 +323,13 @@ exports.anthropicProxy = functions
           "x-api-key": process.env.ANTHROPIC_API_KEY,
           "anthropic-version": "2023-06-01",
         },
-        body: JSON.stringify({ ...anthropicBody, model: resolveModel(anthropicBody.model), stream: false }),
+        body: JSON.stringify(outgoing),
       });
       const data = await upstream.json();
+      if (haiku) {
+        if (Array.isArray(data.content)) data.content = data.content.filter((b) => b.type === "text");
+        console.log("haiku-test", upstream.status, data.stop_reason, JSON.stringify(data.usage || data.error));
+      }
       // Only charge the user's daily limit on a genuine successful response —
       // an error from Anthropic (rate limit, 5xx, bad request, etc.) shouldn't
       // cost them part of their quota.
