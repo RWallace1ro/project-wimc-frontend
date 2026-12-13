@@ -239,7 +239,7 @@ async function incrementDupeCheck(uid, usage) { return incrementCustom(uid, "aiD
 const TEST_MODEL = "claude-haiku-5-5";
 async function isHaikuTester(uid) {
   try {
-    const snap = await adminDb.collection("users").doc(uid).get();
+    const snap = await getAdminDb().collection("users").doc(uid).get();
     const v = snap.exists ? snap.data().aiTestHaiku : false;
     return v === true || v === "true";
   } catch (e) {
@@ -613,7 +613,7 @@ exports.createPortalSession = functions
 
     try {
       const adminDb = getAdminDb();
-      const snap = await adminDb.collection("users").doc(uid).get();
+      const snap = await getAdminDb().collection("users").doc(uid).get();
       const customerId = snap.exists ? snap.data().stripeCustomerId : null;
       if (!customerId) { res.status(400).json({ error: "No subscription found." }); return; }
 
@@ -702,7 +702,7 @@ function buildCancellationEmail({ name, plan, endDateIso, immediate }) {
 const LIVE_SUB_STATUSES = new Set(["active", "trialing", "past_due", "unpaid", "incomplete", "paused"]);
 
 async function cancelStripeSubscriptionsForUser(stripe, adminDb, uid) {
-  const snap = await adminDb.collection("users").doc(uid).get();
+  const snap = await getAdminDb().collection("users").doc(uid).get();
   const data = snap.exists ? snap.data() : {};
 
   const ids = new Set();
