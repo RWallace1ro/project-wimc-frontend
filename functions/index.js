@@ -234,8 +234,7 @@ async function incrementDupeCheck(uid, usage) { return incrementCustom(uid, "aiD
 
 // ── Anthropic proxy ───────────────────────────────────────────────────────────
 // Quality trial of a cheaper model. Only accounts whose user doc has
-// aiTestHaiku: true are switched; everyone else is unaffected. Thinking is off
-// because the web app reads content[0].text as the answer.
+// aiTestHaiku: true are switched; everyone else stays on CURRENT_MODEL.
 const TEST_MODEL = "claude-haiku-5-5";
 async function isHaikuTester(uid) {
   try {
@@ -307,10 +306,12 @@ exports.anthropicProxy = functions
 
     try {
       const haiku = await isHaikuTester(uid);
-      const outgoing = { ...anthropicBody, model: resolveModel(anthropicBody.model), stream: false };
+      // Thinking stays off for every request: the web app reads content[0].text
+      // as the answer, so a leading thinking block shows up as a blank reply (and
+      // thinking also eats into the small max_tokens the app asks for).
+      const outgoing = { ...anthropicBody, model: resolveModel(anthropicBody.model), stream: false, thinking: { type: "disabled" } };
       if (haiku) {
         outgoing.model = TEST_MODEL;
-        outgoing.thinking = { type: "disabled" };
         outgoing.output_config = { effort: "low" };
         delete outgoing.temperature;
         delete outgoing.top_p;
@@ -326,8 +327,8 @@ exports.anthropicProxy = functions
         body: JSON.stringify(outgoing),
       });
       const data = await upstream.json();
+      if (Array.isArray(data.content)) data.content = data.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking");
       if (haiku) {
-        if (Array.isArray(data.content)) data.content = data.content.filter((b) => b.type === "text");
         console.log("haiku-test", upstream.status, data.stop_reason, JSON.stringify(data.usage || data.error));
       }
       // Only charge the user's daily limit on a genuine successful response —
