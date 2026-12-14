@@ -57,7 +57,9 @@ workflows:
     integrations:
       app_store_connect: WIMC Codemagic
     environment:
-      xcode: latest
+      # Pinned: apps built with Xcode 27 (iOS 27 SDK) crash at launch until the
+      # app adopts the UIScene lifecycle. Do that before unpinning.
+      xcode: "26.4"
       # Capacitor CLI 8 requires Node >= 22.
       node: 22
       cocoapods: default
